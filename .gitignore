@@ -30,3 +30,6 @@ frontend/dist/
 
 # Accidental nested duplicate project files
 backend/securedev-backend/backend/
+
+# Full generated Trivy scan report
+backend/securedev-backend/trivy-full.json

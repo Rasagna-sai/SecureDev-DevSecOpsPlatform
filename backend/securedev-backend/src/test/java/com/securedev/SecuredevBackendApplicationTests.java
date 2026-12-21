@@ -1,6 +1,7 @@
 
 package com.securedev;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -264,4 +267,111 @@ class SecuredevBackendApplicationTests {
                 .andExpect(jsonPath("$.insertedFindings").value(0))
                 .andExpect(jsonPath("$.duplicateFindings").value(18));
     }
+    @Test
+void getExistingFindingReturnsFinding() throws Exception {
+    SecurityFinding finding = new SecurityFinding();
+    finding.setTitle("Hardcoded API key");
+    finding.setSeverity("HIGH");
+    finding.setSourceTool("Gitleaks");
+
+    when(repository.findById(1L))
+            .thenReturn(Optional.of(finding));
+
+    mockMvc.perform(get("/api/findings/1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.title").value("Hardcoded API key"));
+}
+
+@Test
+void resolveFindingUpdatesStatus() throws Exception {
+    SecurityFinding finding = new SecurityFinding();
+    finding.setTitle("Hardcoded API key");
+    finding.setSeverity("HIGH");
+    finding.setSourceTool("Gitleaks");
+
+    when(repository.findById(1L))
+            .thenReturn(Optional.of(finding));
+    when(repository.save(any(SecurityFinding.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+    mockMvc.perform(patch("/api/findings/1/status")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"status": "RESOLVED"}
+                """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("RESOLVED"));
+}
+
+@Test
+void invalidStatusReturnsBadRequest() throws Exception {
+    mockMvc.perform(patch("/api/findings/1/status")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"status": "INVALID"}
+                """))
+            .andExpect(status().isBadRequest());
+
+    verify(repository, never()).save(any(SecurityFinding.class));
+}
+
+@Test
+void reopeningFindingUpdatesStatus() throws Exception {
+    SecurityFinding finding = new SecurityFinding();
+    finding.setTitle("Vulnerable dependency");
+    finding.setSeverity("CRITICAL");
+    finding.setSourceTool("Trivy");
+    finding.setStatus("RESOLVED");
+
+    when(repository.findById(1L))
+            .thenReturn(Optional.of(finding));
+    when(repository.save(any(SecurityFinding.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+    mockMvc.perform(patch("/api/findings/1/status")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"status": "OPEN"}
+                """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("OPEN"));
+        }
+        @Test
+        void getPrioritizedFindingsReturnsRankedFindings() throws Exception {
+        SecurityFinding finding = new SecurityFinding();
+        finding.setTitle("Critical vulnerability");
+        finding.setSeverity("CRITICAL");
+        finding.setSourceTool("Trivy");
+
+        when(riskPrioritizationService.getPrioritizedFindings())
+                .thenReturn(List.of(finding));
+
+        mockMvc.perform(get("/api/findings/prioritized"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].title")
+                        .value("Critical vulnerability"))
+                .andExpect(jsonPath("$[0].severity")
+                        .value("CRITICAL"));
+        }
+        @Test
+void scannerFailureReturnsInternalServerError() throws Exception {
+
+    when(scannerExecutionService.scanRepository())
+            .thenThrow(new IOException("Scanner failed"));
+
+    mockMvc.perform(post("/api/findings/scan"))
+            .andExpect(status().isInternalServerError());
+}
+
+@Test
+void scannerInterruptionReturnsServiceUnavailable() throws Exception {
+
+    when(scannerExecutionService.scanRepository())
+            .thenThrow(new InterruptedException("Interrupted"));
+
+    mockMvc.perform(post("/api/findings/scan"))
+            .andExpect(status().isServiceUnavailable());
+}
+
+
 }

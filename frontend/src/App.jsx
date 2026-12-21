@@ -114,8 +114,37 @@ function App() {
   };
 
   useEffect(() => {
-    loadFindings();
-  }, []);
+  let cancelled = false;
+
+  fetch(`${API_URL}/prioritized`)
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error("Unable to load security findings");
+      }
+
+      return response.json();
+    })
+    .then((data) => {
+      if (!cancelled) {
+        setFindings(data);
+        setError("");
+      }
+    })
+    .catch(() => {
+      if (!cancelled) {
+        setError("Could not connect to SecureDev backend.");
+      }
+    })
+    .finally(() => {
+      if (!cancelled) {
+        setLoading(false);
+      }
+    });
+
+  return () => {
+    cancelled = true;
+  };
+}, []);
 
   // Execute Gitleaks and Trivy scans
   const runSecurityScan = async () => {

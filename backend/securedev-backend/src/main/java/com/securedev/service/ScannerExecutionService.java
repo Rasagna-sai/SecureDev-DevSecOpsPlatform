@@ -89,6 +89,7 @@ public class ScannerExecutionService {
                             "trivy",
                             "fs",
                             "--scanners", "vuln",
+                            "--include-dev-deps",
                             "--skip-dirs", "/workspace/.git",
                             "--skip-dirs", "/workspace/frontend/node_modules",
                             "--skip-dirs", "/workspace/frontend/dist",

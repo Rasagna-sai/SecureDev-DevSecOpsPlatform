@@ -29,11 +29,12 @@ public class RiskPrioritizationService {
     }
 
     public List<SecurityFinding> getPrioritizedFindings() {
-        return repository.findAllByOrderByDetectedAtDesc()
-                .stream()
-                .sorted(Comparator.comparingInt(
-                        finding -> SEVERITY_RANK.getOrDefault(
-                                finding.getSeverity(), 5)))
-                .toList();
-    }
+    return repository.findAllByOrderByDetectedAtDesc()
+            .stream()
+            .filter(finding -> "OPEN".equals(finding.getStatus()))
+            .sorted(Comparator.comparingInt(
+                    finding -> SEVERITY_RANK.getOrDefault(
+                            finding.getSeverity(), 5)))
+            .toList();
+}
 }
